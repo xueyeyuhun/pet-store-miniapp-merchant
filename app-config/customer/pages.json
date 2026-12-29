@@ -1,0 +1,101 @@
+{
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^wd-(.*)": "wot-design-uni/components/wd-$1/wd-$1.vue"
+    }
+  },
+  "pages": [
+    {
+      "path": "pages/customer/home/index",
+      "style": { "navigationBarTitleText": "PetBell 宠物生活馆" }
+    },
+    {
+      "path": "pages/customer/service/index",
+      "style": { "navigationBarTitleText": "服务价目" }
+    },
+    {
+      "path": "pages/customer/service/detail",
+      "style": { "navigationBarTitleText": "服务详情" }
+    },
+    {
+      "path": "pages/customer/appointment/index",
+      "style": { "navigationBarTitleText": "预约" }
+    },
+    {
+      "path": "pages/customer/appointment/list",
+      "style": { "navigationBarTitleText": "我的预约" }
+    },
+    {
+      "path": "pages/customer/boarding/index",
+      "style": { "navigationBarTitleText": "我的寄养" }
+    },
+    {
+      "path": "pages/customer/boarding/book",
+      "style": { "navigationBarTitleText": "预订寄养" }
+    },
+    {
+      "path": "pages/customer/order/index",
+      "style": { "navigationBarTitleText": "我的订单" }
+    },
+    {
+      "path": "pages/customer/order/detail",
+      "style": { "navigationBarTitleText": "订单详情" }
+    },
+    {
+      "path": "pages/customer/my/index",
+      "style": { "navigationBarTitleText": "我的" }
+    },
+    {
+      "path": "pages/customer/privacy/index",
+      "style": { "navigationBarTitleText": "隐私保护指引" }
+    },
+    {
+      "path": "pages/customer/pet/index",
+      "style": { "navigationBarTitleText": "我的宠物" }
+    },
+    {
+      "path": "pages/customer/pet/edit",
+      "style": { "navigationBarTitleText": "宠物档案" }
+    },
+    {
+      "path": "pages/customer/pet/detail",
+      "style": { "navigationBarTitleText": "宠物详情" }
+    },
+    {
+      "path": "pages/customer/message/index",
+      "style": { "navigationBarTitleText": "消息中心" }
+    },
+    {
+      "path": "pages/customer/deactivate/index",
+      "style": { "navigationBarTitleText": "账号注销" }
+    },
+    {
+      "path": "pages/customer/card/index",
+      "style": { "navigationBarTitleText": "会员卡" }
+    },
+    {
+      "path": "pages/customer/card/my",
+      "style": { "navigationBarTitleText": "我的会员卡" }
+    },
+    {
+      "path": "pages/customer/card/detail",
+      "style": { "navigationBarTitleText": "会员卡详情" }
+    }
+  ],
+  "tabBar": {
+    "color": "#999999",
+    "selectedColor": "#FF7D9C",
+    "list": [
+      { "pagePath": "pages/customer/home/index", "text": "首页" },
+      { "pagePath": "pages/customer/service/index", "text": "服务" },
+      { "pagePath": "pages/customer/my/index", "text": "我的" }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "PetBell",
+    "navigationBarBackgroundColor": "#FFF6EE",
+    "backgroundColor": "#FFF6EE"
+  }
+}
