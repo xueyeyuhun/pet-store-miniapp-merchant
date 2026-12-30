@@ -29,7 +29,7 @@
     <view class="card">
       <view class="card-title">商家通知设置</view>
       <view class="muted desc">
-        订阅后，新预约（N-9）、退款/改单待处理（N-10）、爽约预警（N-11）将通过微信服务通知提醒；
+        订阅后，新预约（N-9）、退款/改单待处理（N-10）、爽约预警（N-11）、每日经营简报（N-17）将通过微信服务通知提醒；
         未授权或发送失败时自动由待办中心兜底，不会丢失待处理事项。
       </view>
       <view v-if="!me?.openidBound" class="alert">
@@ -56,7 +56,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { merchantApi, type StaffMe } from '@/api/merchant'
 import { clearToken } from '@/utils/auth'
 
-const SUBSCRIBE_SCENES = ['N-9', 'N-10', 'N-11']
+const SUBSCRIBE_SCENES = ['N-9', 'N-10', 'N-11', 'N-17']
 const ROLE_LABELS: Record<string, string> = {
   OWNER: '老板',
   MANAGER: '店长',
@@ -134,7 +134,7 @@ async function subscribeNotifications() {
         remain += Number(result?.remainCount || 0)
       }
       subscribeRemain.value = remain
-      subscribeTip.value = '已开启商家通知，新预约/退款改单/爽约预警将微信提醒您'
+      subscribeTip.value = '已开启商家通知，新预约/退款改单/爽约预警/每日经营简报将微信提醒您'
     }
     // #endif
     // #ifndef MP-WEIXIN
