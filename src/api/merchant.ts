@@ -125,6 +125,31 @@ export interface TodayBoardingList {
   overdueCheckOuts: MerchantBoardingItem[]
   inHouseGroups: { roomTypeId?: string | null; roomTypeName?: string | null; items: MerchantBoardingItem[] }[]
   uncheckedOutReminderCount: number
+  /** C-606 提前离店政策：是否退差价 */
+  earlyCheckoutRefund: boolean
+  /** C-606 提前离店政策文案（办理弹层明示） */
+  earlyCheckoutPolicyText: string
+}
+
+/** C-606 延住结果：离店日期更新 + 补款单（差额） */
+export interface ExtendBoardingResult {
+  boardingId: string
+  checkOutDate: string
+  extendDays: number
+  /** 补差价（分），0 表示无需补款 */
+  supplementAmount: string
+  supplementOrderId?: string | null
+}
+
+/** B-705 提前离店结果：按政策退差价或不退 */
+export interface EarlyCheckoutResult {
+  boardingId: string
+  status: string
+  earlyDays: number
+  refundEnabled: boolean
+  /** 实际退款金额（分） */
+  refundedAmount: string
+  policyText: string
 }
 
 /** 可分配房间（B-703 入住） */
@@ -291,6 +316,12 @@ export const merchantApi = {
   /** B-703 办理退房（超时离店返回补差价提示 checkOutTiming） */
   checkOutBoarding: (boardingId: string) =>
     http.post<Record<string, any>>(`/api/merchant/boarding/${boardingId}/check-out`),
+  /** C-606 延住确认：更新离店日期并按差价生成补款单（顾客订单中心支付） */
+  extendBoarding: (boardingId: string, newCheckOutDate: string) =>
+    http.post<ExtendBoardingResult>(`/api/merchant/boarding/${boardingId}/extend`, { newCheckOutDate }),
+  /** B-705 提前离店确认：按门店政策退差价或不退（写退款流水） */
+  earlyCheckOutBoarding: (boardingId: string) =>
+    http.post<EarlyCheckoutResult>(`/api/merchant/boarding/${boardingId}/early-checkout`),
   /** B-M3 发布/修改寄养日报（首次发布触发 N-3） */
   publishDailyReport: (data: DailyReportPayload) =>
     http.post<MerchantDailyReport>('/api/merchant/daily-report', data),

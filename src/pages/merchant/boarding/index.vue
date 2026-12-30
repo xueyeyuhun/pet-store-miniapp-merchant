@@ -47,6 +47,8 @@
           <wd-button v-if="it.status === 'BOOKED'" size="small" type="primary" @click="openRoomPicker(it)">办理入住</wd-button>
           <template v-else-if="it.status === 'CHECKED_IN'">
             <wd-button size="small" type="primary" plain @click="openReportDialog(it)">写日报</wd-button>
+            <wd-button size="small" type="warning" plain @click="openExtendDialog(it)">延住</wd-button>
+            <wd-button size="small" type="warning" plain @click="openEarlyCheckoutDialog(it)">提前离店</wd-button>
             <wd-button size="small" type="primary" @click="confirmCheckOut(it)">办理退房</wd-button>
           </template>
         </view>
@@ -165,6 +167,50 @@
           <wd-button type="primary" :loading="submitting" @click="publishReport">
             {{ editingReport ? '更新日报' : '发布日报' }}
           </wd-button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 延住：选择新离店日期，按差价自动生成补款单 -->
+    <view v-if="extendDialog" class="mask" @click.self="extendDialog = false">
+      <view class="dialog">
+        <view class="dialog-title">延住补差价</view>
+        <view class="dialog-sub">{{ extendTarget?.boardingNo }} · 当前离店 {{ extendTarget?.checkOutDate }}</view>
+        <picker
+          mode="date"
+          :value="extendDate"
+          :start="minExtendDate(extendTarget)"
+          @change="onExtendDateChange"
+        >
+          <view class="extend-picker">📅 新的离店日期：{{ extendDate }}</view>
+        </picker>
+        <view v-if="extendDaysBetween(extendTarget) > 0" class="extend-hint">
+          延住 {{ extendDaysBetween(extendTarget) }} 天，确认后自动生成补款单（差价 = 日价 × 占用数 × 天数），顾客可在订单中心支付
+        </view>
+        <view class="dialog-actions">
+          <wd-button plain @click="extendDialog = false">取消</wd-button>
+          <wd-button
+            type="primary"
+            :loading="submitting"
+            :disabled="extendDaysBetween(extendTarget) <= 0"
+            @click="confirmExtend"
+          >确认延住</wd-button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 提前离店：按门店政策退差价或不退 -->
+    <view v-if="earlyDialog" class="mask" @click.self="earlyDialog = false">
+      <view class="dialog">
+        <view class="dialog-title">提前离店</view>
+        <view class="dialog-sub">{{ earlyTarget?.boardingNo }} · {{ petText(earlyTarget) }}</view>
+        <view class="early-policy">{{ today?.earlyCheckoutPolicyText || '请咨询门店退款政策' }}</view>
+        <view v-if="earlyDaysOf(earlyTarget) > 0" class="extend-hint">
+          预计提前 {{ earlyDaysOf(earlyTarget) }} 天离店，差价将按上述门店政策结算
+        </view>
+        <view class="dialog-actions">
+          <wd-button plain @click="earlyDialog = false">取消</wd-button>
+          <wd-button type="primary" :loading="submitting" @click="confirmEarlyCheckout">确认离店</wd-button>
         </view>
       </view>
     </view>
@@ -535,6 +581,106 @@ async function publishReport() {
     submitting.value = false
   }
 }
+
+// ===== 延住补差价 / 提前离店（C-606 / B-705） =====
+const extendDialog = ref(false)
+const extendTarget = ref<MerchantBoardingItem | null>(null)
+const extendDate = ref('')
+const earlyDialog = ref(false)
+const earlyTarget = ref<MerchantBoardingItem | null>(null)
+
+/** 延住可选最早日期 = 当前离店日 + 1 天 */
+function minExtendDate(it?: MerchantBoardingItem | null) {
+  if (!it?.checkOutDate) return todayStr
+  const d = new Date(it.checkOutDate.replace(/-/g, '/'))
+  d.setDate(d.getDate() + 1)
+  return fmtDate(d)
+}
+
+function daysBetween(a: string, b: string) {
+  const t1 = new Date(a.replace(/-/g, '/')).getTime()
+  const t2 = new Date(b.replace(/-/g, '/')).getTime()
+  return Math.max(0, Math.round((t2 - t1) / 86400000))
+}
+
+/** 所选新离店日期相对当前离店日延长的天数 */
+function extendDaysBetween(it?: MerchantBoardingItem | null) {
+  if (!it?.checkOutDate) return 0
+  return daysBetween(it.checkOutDate, extendDate.value)
+}
+
+/** 当前离店日相对今天提前的天数 */
+function earlyDaysOf(it?: MerchantBoardingItem | null) {
+  if (!it?.checkOutDate) return 0
+  return daysBetween(todayStr, it.checkOutDate)
+}
+
+function onExtendDateChange(e: { detail: { value: string } }) {
+  extendDate.value = e.detail.value
+}
+
+function openExtendDialog(it: MerchantBoardingItem) {
+  extendTarget.value = it
+  extendDate.value = minExtendDate(it)
+  extendDialog.value = true
+}
+
+async function confirmExtend() {
+  const it = extendTarget.value
+  if (!it || submitting.value || extendDaysBetween(it) <= 0) return
+  submitting.value = true
+  try {
+    const r = await merchantApi.extendBoarding(it.boardingId, extendDate.value)
+    extendDialog.value = false
+    const amount = Number(r.supplementAmount || 0)
+    uni.showModal({
+      title: '延住成功',
+      content:
+        `离店日期已更新为 ${r.checkOutDate}（延长 ${r.extendDays} 天）。` +
+        (amount > 0
+          ? `\n已生成补款单 ¥${fenToYuan(amount)}${r.supplementOrderId ? `（单号 ${r.supplementOrderId}）` : ''}，顾客可在订单中心支付。`
+          : ''),
+      showCancel: false,
+      confirmText: '知道了'
+    })
+    await load()
+  } catch {
+    // 请求层已提示（日期非法/状态已变更等）
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openEarlyCheckoutDialog(it: MerchantBoardingItem) {
+  earlyTarget.value = it
+  earlyDialog.value = true
+}
+
+async function confirmEarlyCheckout() {
+  const it = earlyTarget.value
+  if (!it || submitting.value) return
+  submitting.value = true
+  try {
+    const r = await merchantApi.earlyCheckOutBoarding(it.boardingId)
+    earlyDialog.value = false
+    const refund = Number(r.refundedAmount || 0)
+    if (refund > 0) {
+      uni.showModal({
+        title: '已提前离店',
+        content: `已办理离店（提前 ${r.earlyDays} 天）。\n差价 ¥${fenToYuan(refund)} 已原路退回。`,
+        showCancel: false,
+        confirmText: '知道了'
+      })
+    } else {
+      uni.showToast({ title: '已办理离店', icon: 'success' })
+    }
+    await load()
+  } catch {
+    // 请求层已提示（无退款权限/状态已变更等）
+  } finally {
+    submitting.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -628,4 +774,8 @@ async function publishReport() {
 .history-head { display: flex; justify-content: space-between; font-size: 22rpx; color: #888; }
 .history-date { font-weight: 600; color: #333; }
 .history-content { font-size: 22rpx; color: #666; margin-top: 8rpx; line-height: 1.5; }
+
+.extend-picker { margin-top: 24rpx; background: #f5f6f7; border-radius: 12rpx; padding: 20rpx; font-size: 28rpx; color: #333; text-align: center; }
+.extend-hint { margin-top: 16rpx; background: #fff7e6; color: #a15c00; border-radius: 12rpx; padding: 14rpx 16rpx; font-size: 24rpx; line-height: 1.5; }
+.early-policy { margin-top: 20rpx; background: #fff0f5; color: #b04566; border-radius: 12rpx; padding: 14rpx 16rpx; font-size: 24rpx; line-height: 1.6; }
 </style>
