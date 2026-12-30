@@ -429,7 +429,8 @@ const availableCards = computed<CustomerCard[]>(() => {
   const now = Date.now()
   return cards.value.filter(card => {
     if (card.status !== 'NORMAL') return false
-    if (card.expireAt && new Date(card.expireAt).getTime() <= now) return false
+    // 后端时间已统一为 yyyy-MM-dd HH:mm:ss：iOS 不支持空格格式 new Date，转 ISO 后解析
+    if (card.expireAt && new Date(String(card.expireAt).replace(' ', 'T')).getTime() <= now) return false
     if (card.cardType === 'STORED_VALUE') {
       return Number(card.principalBalance || 0) + Number(card.bonusBalance || 0) >= price
     }
