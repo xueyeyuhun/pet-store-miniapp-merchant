@@ -66,6 +66,8 @@
           <wd-button v-if="item.status === 'ARRIVED'" size="small" type="primary" @click="transit(item, 'IN_SERVICE')">开始服务</wd-button>
           <wd-button v-if="item.status === 'IN_SERVICE'" size="small" type="primary" @click="openDoneDialog(item)">完成服务</wd-button>
           <wd-button v-if="item.status === 'BOOKED'" size="small" plain @click="noShow(item)">标记爽约</wd-button>
+          <!-- B-404/B-806 对比照与作品集（仅 DONE，旗舰版） -->
+          <wd-button v-if="item.status === 'DONE'" size="small" plain @click="openComparison(item)">对比照/作品集</wd-button>
         </view>
       </view>
     </template>
@@ -136,6 +138,47 @@
         </view>
       </view>
     </view>
+
+    <!-- B-404/B-806 对比照 + 作品集弹窗（仅 DONE，旗舰版） -->
+    <view v-if="comparisonDialog" class="mask" @click.self="closeComparison">
+      <view class="dialog comparison-dialog">
+        <view class="dialog-title">对比照 · 作品集</view>
+        <view class="dialog-sub">{{ comparisonTarget?.petName || '宠物' }} · {{ comparisonTarget?.serviceName || '' }}</view>
+
+        <view class="weight-label">服务前（最多 3 张）</view>
+        <view class="photo-grid">
+          <view v-for="(img, i) in beforeList" :key="'b' + i" class="photo-item">
+            <image :src="img" mode="aspectFill" class="photo-img" />
+            <view class="photo-remove" @click="removePhoto('before', i)">×</view>
+          </view>
+          <view v-if="beforeList.length < 3" class="photo-add" @click="addPhotos('before')">＋</view>
+        </view>
+
+        <view class="weight-label">服务后（最多 3 张）</view>
+        <view class="photo-grid">
+          <view v-for="(img, i) in afterList" :key="'a' + i" class="photo-item">
+            <image :src="img" mode="aspectFill" class="photo-img" />
+            <view class="photo-remove" @click="removePhoto('after', i)">×</view>
+          </view>
+          <view v-if="afterList.length < 3" class="photo-add" @click="addPhotos('after')">＋</view>
+        </view>
+
+        <view class="portfolio-row" @click="togglePortfolioSwitch">
+          <view class="portfolio-text">
+            <view class="portfolio-title">设为作品集</view>
+            <view class="portfolio-tip">开启后对比照展示在服务详情页（每技师限 9 张）；未勾选默认不外露</view>
+          </view>
+          <view class="switch-box" :class="{ on: portfolioOn }">
+            <view class="switch-dot"></view>
+          </view>
+        </view>
+
+        <view class="dialog-actions">
+          <wd-button plain @click="closeComparison">关闭</wd-button>
+          <wd-button type="primary" :loading="comparisonSaving" @click="saveComparison">保存</wd-button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -145,6 +188,7 @@ import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { merchantApi, type MerchantAppointmentView } from '@/api/merchant'
 import { fenToYuan } from '@/utils/format'
+import { uploadMerchantImage } from '@/utils/upload'
 
 const STATUS_LABELS: Record<string, string> = {
   BOOKED: '待服务',
@@ -204,6 +248,14 @@ const doneDialog = ref(false)
 const doneTarget = ref<MerchantAppointmentView | null>(null)
 const weightInput = ref('')
 const submitting = ref(false)
+
+// ===== B-404/B-806 对比照与作品集 =====
+const comparisonDialog = ref(false)
+const comparisonTarget = ref<MerchantAppointmentView | null>(null)
+const beforeList = ref<string[]>([])
+const afterList = ref<string[]>([])
+const portfolioOn = ref(false)
+const comparisonSaving = ref(false)
 
 function statusLabel(status?: string | null) {
   return status ? STATUS_LABELS[status] || status : '—'
@@ -393,6 +445,82 @@ async function searchCandidates() {
     candidateLoading.value = false
   }
 }
+
+// ===== B-404/B-806 对比照与作品集 =====
+function parsePhotos(json?: string | null): string[] {
+  if (!json) return []
+  try {
+    const parsed = JSON.parse(json)
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function openComparison(item: MerchantAppointmentView) {
+  comparisonTarget.value = item
+  beforeList.value = parsePhotos(item.beforePhotos)
+  afterList.value = parsePhotos(item.afterPhotos)
+  portfolioOn.value = Number(item.portfolioEnabled || 0) === 1
+  comparisonDialog.value = true
+}
+
+function closeComparison() {
+  comparisonDialog.value = false
+  comparisonTarget.value = null
+}
+
+function removePhoto(which: 'before' | 'after', index: number) {
+  if (which === 'before') beforeList.value.splice(index, 1)
+  else afterList.value.splice(index, 1)
+}
+
+function addPhotos(which: 'before' | 'after') {
+  const list = which === 'before' ? beforeList.value : afterList.value
+  const remain = 3 - list.length
+  uni.chooseImage({
+    count: remain,
+    success: async (res) => {
+      for (const path of res.tempFilePaths) {
+        const uploaded = await uploadMerchantImage(path).catch(() => null)
+        if (!uploaded) continue
+        // dev/mock 无 COS 密钥时返回本地预览路径（persisted=false），仅预览展示不入库
+        list.push(uploaded.url)
+      }
+    }
+  })
+}
+
+function togglePortfolioSwitch() {
+  if (!portfolioOn.value && beforeList.value.length === 0 && afterList.value.length === 0) {
+    uni.showToast({ title: '请先添加对比照', icon: 'none' })
+    return
+  }
+  portfolioOn.value = !portfolioOn.value
+}
+
+async function saveComparison() {
+  const item = comparisonTarget.value
+  if (!item || comparisonSaving.value) return
+  comparisonSaving.value = true
+  try {
+    await merchantApi.saveComparisonPhotos(item.id, {
+      beforePhotos: beforeList.value,
+      afterPhotos: afterList.value
+    })
+    const portfolioChanged = portfolioOn.value !== (Number(item.portfolioEnabled || 0) === 1)
+    if (portfolioChanged) {
+      await merchantApi.togglePortfolio(item.id, portfolioOn.value)
+    }
+    uni.showToast({ title: '已保存', icon: 'success' })
+    closeComparison()
+    await loadAppointments()
+  } catch {
+    // 请求层已提示（G-12 违规 / 超限 / 旗舰版门控等）
+  } finally {
+    comparisonSaving.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -476,4 +604,35 @@ async function searchCandidates() {
 }
 .dialog-tip { font-size: 22rpx; color: #999; margin-top: 12rpx; }
 .dialog-actions { display: flex; flex-direction: column; gap: 16rpx; margin-top: 28rpx; }
+
+.comparison-dialog { max-height: 84vh; overflow-y: auto; }
+.photo-grid { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 14rpx; }
+.photo-item { position: relative; width: 160rpx; height: 160rpx; border-radius: 12rpx; overflow: hidden; }
+.photo-img { width: 100%; height: 100%; }
+.photo-remove {
+  position: absolute; top: 0; right: 0; width: 40rpx; height: 40rpx; line-height: 36rpx;
+  text-align: center; background: rgba(0, 0, 0, 0.55); color: #fff;
+  border-radius: 0 12rpx 0 12rpx; font-size: 28rpx;
+}
+.photo-add {
+  width: 160rpx; height: 160rpx; border: 2rpx dashed #ddd; border-radius: 12rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 48rpx; color: #bbb; box-sizing: border-box;
+}
+.portfolio-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 24rpx; background: #fff7fa; border-radius: 12rpx; padding: 18rpx 20rpx;
+}
+.portfolio-title { font-size: 26rpx; color: #333; font-weight: 600; }
+.portfolio-tip { font-size: 20rpx; color: #999; margin-top: 4rpx; line-height: 1.5; }
+.switch-box {
+  width: 88rpx; height: 48rpx; border-radius: 999rpx; background: #e5e5e5;
+  position: relative; flex-shrink: 0; transition: background 0.2s;
+}
+.switch-box.on { background: #ff7d9c; }
+.switch-dot {
+  position: absolute; top: 4rpx; left: 4rpx; width: 40rpx; height: 40rpx;
+  border-radius: 50%; background: #fff; transition: left 0.2s;
+}
+.switch-box.on .switch-dot { left: 44rpx; }
 </style>

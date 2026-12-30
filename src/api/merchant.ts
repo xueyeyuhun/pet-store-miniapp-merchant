@@ -86,6 +86,11 @@ export interface MerchantAppointmentView {
   redeemStaffName?: string | null
   arrivedAt?: string | null
   doneAt?: string | null
+  /** B-404 对比照（JSON 字符串，前端 parse 后用） */
+  beforePhotos?: string | null
+  afterPhotos?: string | null
+  /** B-806 作品集开关：1 已开启 / 0 或 null 未开启（默认关闭，未勾选不外露） */
+  portfolioEnabled?: number | null
   createdAt?: string | null
 }
 
@@ -266,6 +271,13 @@ export const merchantApi = {
   /** B-M2 手动标记爽约：BOOKED→NO_SHOW */
   markNoShow: (appointmentId: string) =>
     http.post<{ appointmentId: string; status: string }>(`/api/merchant/appointment/${appointmentId}/no-show`),
+
+  /** B-404 P1 对比照上传（仅 DONE，before/after 各 ≤3 张，G-12 送检，覆盖式保存） */
+  saveComparisonPhotos: (appointmentId: string, data: { beforePhotos: string[]; afterPhotos: string[] }) =>
+    http.post(`/api/merchant/appointment/${appointmentId}/comparison-photos`, data),
+  /** B-806 作品集开关（enable=true 开启，每技师 ≤9 张） */
+  togglePortfolio: (appointmentId: string, enable: boolean) =>
+    http.post(`/api/merchant/appointment/${appointmentId}/portfolio`, { enable }),
 
   /** B-M3/B-706 今日寄养清单（date 缺省今天） */
   todayBoardings: (date?: string) =>
